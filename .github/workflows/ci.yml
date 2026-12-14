@@ -6,11 +6,11 @@ on:
   pull_request:
     branches: [ main ]
 
-permissions: { }
+permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # ----------------------------------------------------------------------------
@@ -37,21 +37,17 @@ jobs:
       - name: Execute GolangCI-Lint Runner
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: latest
+          version: v2.14.0
 
   # ----------------------------------------------------------------------------
   # 2. Linux Suite with Containerized Redis Service
   # ----------------------------------------------------------------------------
   test-linux:
-    name: Test (Linux / Go ${{ matrix.go }})
+    name: Test (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        go: [ "stable" ]
     services:
       redis:
         image: redis:7-alpine
@@ -71,7 +67,7 @@ jobs:
       - name: Setup Go Toolchain
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: ${{ matrix.go }}
+          go-version-file: "go.mod"
           cache: true
 
       - name: Run Tests with Race Detector and Coverage Profiling
@@ -96,13 +92,11 @@ jobs:
           name: coverage-report
           path: coverage.txt
 
-
-
   # ----------------------------------------------------------------------------
   # 3. macOS Darwin Socket & BSD Stack Validation
   # ----------------------------------------------------------------------------
   test-macos:
-    name: Test (macOS / Latest Go)
+    name: Test (macOS)
     needs: [ lint ]
     runs-on: macos-latest
     timeout-minutes: 15
@@ -127,7 +121,7 @@ jobs:
   # 4. Windows Winsock & File Locking Validation
   # ----------------------------------------------------------------------------
   test-windows:
-    name: Test (Windows / Latest Go)
+    name: Test (Windows)
     needs: [ lint ]
     runs-on: windows-latest
     timeout-minutes: 15

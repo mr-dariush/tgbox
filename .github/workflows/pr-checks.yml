@@ -7,11 +7,11 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
-permissions: { }
+permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # ----------------------------------------------------------------------------
@@ -20,6 +20,7 @@ jobs:
   module-hygiene:
     name: Module Drift Check
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -31,12 +32,13 @@ jobs:
       - name: Setup Go Toolchain
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: "stable"
+          go-version-file: "go.mod"
           cache: true
 
       - name: Check Module Cleanliness with Native Diff
         run: |
           go mod tidy -diff
+          (cd _tools && go mod tidy -diff)
 
   # ----------------------------------------------------------------------------
   # 2. Call-Graph Supply Chain Vulnerability Scan
@@ -44,6 +46,7 @@ jobs:
   vulnerability-scan:
     name: Govulncheck
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -52,24 +55,20 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Go Toolchain
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: "stable"
-          cache: true
-
       - name: Run Govulncheck Static Analyzer
         uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
         with:
-          go-version: "stable"
+          repo-checkout: false
+          go-version-file: "go.mod"
           go-package: ./...
 
   # ----------------------------------------------------------------------------
-  # 3. PR Title Validation (Modern Conventional Commits Standard)
+  # 3. PR Title Validation (Conventional Commits Standard)
   # ----------------------------------------------------------------------------
   pr-title-lint:
     name: Validate PR Title
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     if: github.event_name == 'pull_request'
     permissions:
       pull-requests: read
