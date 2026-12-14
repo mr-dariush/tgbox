@@ -27,3 +27,9 @@ Before submitting this PR, verify that all items below have been validated local
 ## Additional Context or Benchmarks
 
 <!-- If this PR optimizes hot paths, paste before/after benchmark results using testing.AllocsPerRun or benchstat. -->
+
+## Release Notes
+
+```release-notes
+NONE
+```
