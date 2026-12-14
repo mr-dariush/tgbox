@@ -4,9 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
 
-permissions:
-  contents: read
-  pull-requests: read
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -16,16 +14,27 @@ jobs:
   check-release-notes:
     name: Validate Release Notes
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: read
       pull-requests: read
     steps:
       - name: Validate Release Notes Block
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
-          # Extract release-notes block from PR body
-          NOTES=$(printf '%s\n' "$PR_BODY" | sed -n '/```release-notes/,/```/p' | sed '1d;$d' | sed '/^[[:space:]]*$/d')
+          if [ "$PR_AUTHOR" = "dependabot[bot]" ]; then
+            echo "Automated Dependabot PR detected. Passing release-notes check."
+            exit 0
+          fi
+
+          # Extract release-notes block from PR body (strip CRLF and outer whitespace)
+          NOTES=$(printf '%s\n' "$PR_BODY" \
+            | tr -d '\r' \
+            | sed -n '/```release-notes/,/```/p' \
+            | sed '1d;$d' \
+            | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' \
+            | sed '/^$/d')
 
           if [ -z "$NOTES" ]; then
             echo "::error::Missing or empty 'release-notes' code block in PR description."
@@ -38,7 +47,7 @@ jobs:
             exit 0
           fi
 
-          # Validate allowed prefixes matching enterprise Go ecosystem standard
+          # Validate allowed prefixes matching Go ecosystem standard
           VALID_PREFIX_REGEX="^\[(FEATURE|ENHANCEMENT|PERF|BUGFIX|SECURITY|CHANGE)\][[:space:]]+.+:.+"
           if ! printf '%s\n' "$NOTES" | grep -qE "$VALID_PREFIX_REGEX"; then
             echo "::error::Invalid release notes format: '$NOTES'"
@@ -52,6 +61,9 @@ jobs:
   build-commits:
     name: Check Commit-by-Commit Compilation
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,11 +78,11 @@ jobs:
           cache: true
 
       - name: Verify compilation of every commit in range
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -eu -o pipefail
-
-          BASE_SHA="${{ github.event.pull_request.base.sha }}"
-          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
 
           echo "Auditing commit range: ${BASE_SHA}..${HEAD_SHA}"
           COMMITS=$(git rev-list "${BASE_SHA}..${HEAD_SHA}")

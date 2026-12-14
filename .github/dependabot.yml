@@ -31,7 +31,7 @@ updates:
       default-days: 7
     open-pull-requests-limit: 10
     commit-message:
-      prefix: "deps"
+      prefix: "build"
       include: "scope"
     groups:
       go-dependencies:
@@ -53,5 +53,5 @@ updates:
       default-days: 7
     open-pull-requests-limit: 5
     commit-message:
-      prefix: "docker"
+      prefix: "build"
       include: "scope"
